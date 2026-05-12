@@ -1,0 +1,24 @@
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  
+  --color-brand-primary: #3b82f6;
+  --color-brand-secondary: #6366f1;
+}
+
+@layer base {
+  body {
+    @apply bg-slate-50 text-slate-900 antialiased;
+  }
+}
+
+.pdf-glass {
+  @apply bg-white/80 backdrop-blur-md border border-slate-200/50 shadow-xl shadow-slate-200/40;
+}
+
+.nav-link-active {
+  @apply bg-brand-primary/10 text-brand-primary font-medium;
+}
