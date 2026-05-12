@@ -86,31 +86,41 @@ export class PDFService {
   static async compressPDF(file: File, settings: CompressionSettings): Promise<Uint8Array> {
     console.log("PDFService.compressPDF started for", file.name, "Settings:", settings);
     
-    // Level-based rasterization threshold: only rasterize if quality is very low or 'high' level
-    const shouldRasterize = settings.level === 'high' || settings.imageQuality < 0.6;
+    // Level-based rasterization threshold: 
+    // 'low' -> Structural (minimal change)
+    // 'medium' -> Balanced Raster
+    // 'high' -> Aggressive Raster
+    const shouldRasterize = settings.level === 'high' || settings.level === 'medium' || settings.imageQuality < 0.8;
     const arrayBuffer = await file.arrayBuffer();
 
     if (shouldRasterize) {
-      console.log("Using Aggressive Raster Compression...");
+      console.log("Using Raster Compression Mode:", settings.level);
       const loadingTask = pdfjs.getDocument({ data: arrayBuffer });
       const pdf = await loadingTask.promise;
       const compressedPdf = await PDFDocument.create();
       
-      // Calculate a heuristic image quality based on target size vs page count
-      // Approx 100kb per page for 0.7 quality
-      let calculatedQuality = settings.imageQuality;
+      // Calculate settings based on level
+      let quality = settings.imageQuality;
+      let scale = 1.0;
+
+      if (settings.level === 'high') {
+        quality = Math.min(quality, 0.4);
+        scale = 1.0;
+      } else if (settings.level === 'medium') {
+        quality = Math.min(quality, 0.7);
+        scale = 1.5; // Better resolution for balanced
+      }
+
+      // Check target size
       if (settings.targetSizeMB) {
         const targetInBytes = settings.targetSizeMB * 1024 * 1024;
         const perPageBudget = targetInBytes / pdf.numPages;
-        // Basic mapping: 500kb/page -> 0.9 quality, 100kb/page -> 0.7, 20kb/page -> 0.2
-        if (perPageBudget < 50000) calculatedQuality = Math.min(calculatedQuality, 0.3);
-        else if (perPageBudget < 150000) calculatedQuality = Math.min(calculatedQuality, 0.6);
+        if (perPageBudget < 50000) quality = Math.min(quality, 0.3);
+        else if (perPageBudget < 150000) quality = Math.min(quality, 0.6);
       }
 
       for (let i = 1; i <= pdf.numPages; i++) {
         const page = await pdf.getPage(i);
-        // Scale based on quality.
-        const scale = 1.0 + (calculatedQuality * 0.5); 
         const viewport = page.getViewport({ scale });
         const canvas = document.createElement('canvas');
         const context = canvas.getContext('2d');
@@ -119,7 +129,7 @@ export class PDFService {
 
         if (context) {
           await (page as any).render({ canvasContext: context, viewport }).promise;
-          const imageData = canvas.toDataURL('image/jpeg', calculatedQuality);
+          const imageData = canvas.toDataURL('image/jpeg', quality);
           const image = await compressedPdf.embedJpg(imageData);
           const newPage = compressedPdf.addPage([viewport.width, viewport.height]);
           newPage.drawImage(image, {
